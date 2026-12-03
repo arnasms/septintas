@@ -25,8 +25,10 @@
 		85D7AA864C6380B7CA7BDE19 /* Wire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DCA5821342A70FD388DF2B1 /* Wire.swift */; };
 		8D787CC70608B1F8F49F6202 /* CameraViewers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1236709095E2CDDFA24CBEE6 /* CameraViewers.swift */; };
 		9448D0481712D343DEC86D9D /* DashboardAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11D54AAC8C02BF60B9C138F3 /* DashboardAccounts.swift */; };
+		95B9D7A9BDA74791799B8828 /* CameraControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D817C235D3B67569F03A42F1 /* CameraControls.swift */; };
 		96793D46C304489A9C0DEE06 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A4B67760ADB82796E2AADE6A /* Assets.xcassets */; };
 		9E21A4588B32CBC6361EA62D /* VirtualDisplayShim.m in Sources */ = {isa = PBXBuildFile; fileRef = B1FC8FD725404CB30E4436EB /* VirtualDisplayShim.m */; };
+		9FD21BDF4EB6686358795735 /* CameraControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D817C235D3B67569F03A42F1 /* CameraControls.swift */; };
 		A0C0717BE017A4D2CC24273B /* ScreenPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25443A9BC056601E8C90BED6 /* ScreenPreferences.swift */; };
 		A90FC07A068E118FA2E8D7BF /* RootViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9F110F649B690B41D714DEF /* RootViewController.swift */; };
 		AB43C7EE762A1C146D9A3809 /* ProviderLogos.swift in Sources */ = {isa = PBXBuildFile; fileRef = C83652A5CC56FFCB5F232DC1 /* ProviderLogos.swift */; };
@@ -86,6 +88,7 @@
 		C83652A5CC56FFCB5F232DC1 /* ProviderLogos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderLogos.swift; sourceTree = "<group>"; };
 		CBFDF6F3415E8F30E940BE8D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D1BD85B61A3847C245EA6328 /* septintas.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = septintas.entitlements; sourceTree = "<group>"; };
+		D817C235D3B67569F03A42F1 /* CameraControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraControls.swift; sourceTree = "<group>"; };
 		E38CA57E86ACBB6381EAEAE8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E62A08A593560D5BD160C6A6 /* Modes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modes.swift; sourceTree = "<group>"; };
 		E9F110F649B690B41D714DEF /* RootViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootViewController.swift; sourceTree = "<group>"; };
@@ -142,6 +145,7 @@
 			children = (
 				6003B2B2DFC41FC3C23BDC05 /* ArtworkPalette.swift */,
 				8F4AB5901CBFC5E8BF11DA42 /* CalendarLayout.swift */,
+				D817C235D3B67569F03A42F1 /* CameraControls.swift */,
 				44DCE942A37C9F3027A2E529 /* Dashboard.swift */,
 				05E193F458B5692C33719B19 /* H264Encoder.swift */,
 				2ABB14D4A75680813E3FD8D9 /* SecondDisplayMessage.swift */,
@@ -275,6 +279,7 @@
 				4404267AF3D76A68AC0B4D9E /* AppDelegate.swift in Sources */,
 				F4A369DA39BC9D28F913FE2A /* ArtworkPalette.swift in Sources */,
 				B0A271D1AF731881C6963A15 /* CalendarLayout.swift in Sources */,
+				9FD21BDF4EB6686358795735 /* CameraControls.swift in Sources */,
 				7795F617E6EC193C3E77AE59 /* CameraStreamer.swift in Sources */,
 				32BCDF80C17898E007489FF6 /* Dashboard.swift in Sources */,
 				FAB701051FDD4EF34AF566AE /* DashboardForeground.swift in Sources */,
@@ -302,6 +307,7 @@
 				D524AD42A2D59A46C99E44A3 /* ArtworkPalette.swift in Sources */,
 				183633CB1E8C48ED55C9D09C /* CalendarLayout.swift in Sources */,
 				CB4FB150848FB323379D7E2D /* CalendarSetup.swift in Sources */,
+				95B9D7A9BDA74791799B8828 /* CameraControls.swift in Sources */,
 				8D787CC70608B1F8F49F6202 /* CameraViewers.swift in Sources */,
 				FDA2EFC0A1CD94059724040A /* Dashboard.swift in Sources */,
 				9448D0481712D343DEC86D9D /* DashboardAccounts.swift in Sources */,

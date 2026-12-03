@@ -17,6 +17,7 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     private var orientation: UIInterfaceOrientation = .landscapeRight
     private var destination: ((VideoPacket) -> Bool)?
     private var requested = false
+    private var controls = CameraControls.neutral
     private var generation = 0
     private var state: State = .stopped
     private var lastPacket = Date.distantPast
@@ -63,6 +64,45 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             position = next
             if requested { restart() }
         }
+    }
+
+    /// Takes effect straight away on a running camera, and is kept for the next start or lens switch.
+    func apply(_ new: CameraControls) {
+        queue.async { [self] in
+            guard new != controls else { return }
+            controls = new
+            if let device = input?.device, session.isRunning { applyControls(to: device) }
+        }
+    }
+
+    /// Each setting is limited to what this lens can do; an unsupported one is skipped, not an error.
+    private func applyControls(to device: AVCaptureDevice) {
+        guard (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        let wanted = controls
+
+        let bias = min(max(wanted.exposureStops, device.minExposureTargetBias), device.maxExposureTargetBias)
+        device.setExposureTargetBias(bias, completionHandler: nil)
+
+        if wanted.whiteBalance == 0 {
+            if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+                device.whiteBalanceMode = .continuousAutoWhiteBalance
+            }
+        } else if device.isWhiteBalanceModeSupported(.locked) {
+            let temperature = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: Float(wanted.whiteBalance), tint: 0)
+            var gains = device.deviceWhiteBalanceGains(for: temperature)
+            let top = device.maxWhiteBalanceGain
+            gains.redGain = min(max(gains.redGain, 1), top)
+            gains.greenGain = min(max(gains.greenGain, 1), top)
+            gains.blueGain = min(max(gains.blueGain, 1), top)
+            device.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+        }
+
+        let focus: AVCaptureDevice.FocusMode = wanted.focusLocked ? .locked : .continuousAutoFocus
+        if device.isFocusModeSupported(focus) { device.focusMode = focus }
+
+        let zoom = min(max(CGFloat(wanted.zoomFactor), 1), device.activeFormat.videoMaxZoomFactor)
+        device.videoZoomFactor = zoom
     }
 
     func stop() {
@@ -116,6 +156,7 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             }
             device.unlockForConfiguration()
         }
+        applyControls(to: device)
         applyOrientation()
         guard let encoder = H264Encoder(width: 1920, height: 1080, fps: 30, bitrate: 8_000_000, lowLatency: false) else {
             publish(.failed("Could not start video encoder.")); return

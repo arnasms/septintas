@@ -146,6 +146,8 @@ Landscape layout checks in `check-dashboard.sh` cover SE (568×320), iPhone 7, P
 
 Choose Front or Back in the Mac menu’s Webcam Camera submenu. The choice is saved on the Mac and sent again on reconnect; it does not turn the webcam on. The phone shows no webcam controls or status overlay. Switching cameras or landscape orientation restarts capture and H.264 with a fresh keyframe, without changing the wire protocol.
 
+Webcam Adjustments in the same menu sets Exposure (±2 stops in half-stop steps), White Balance (Auto or 3200–7500 K), Zoom (1–4×) and Focus (Auto or Locked); Reset returns everything to automatic. The Mac saves the choices and sends them on every connect and change, and the phone applies them live, including after a Front/Back switch, limited to what that lens supports (the front camera has no focus control, for example). They don't turn the webcam on. Physical-device check: change each setting while a Mac camera client is open and confirm the picture changes without a restart, on both lenses.
+
 Camera interruptions or startup failures may require turning webcam off and on from the Mac menu. Backgrounding or disconnecting stops capture.
 
 Device validation checklist: switch Front/Back repeatedly while a Mac camera client is open; rotate between landscape orientations; unplug during switching; background and reconnect; deny camera permission; interrupt capture with another camera user. Confirm the first picture after each switch decodes, the selected lens matches the picture, and capture stops on disconnect/background. These require physical-device testing.
