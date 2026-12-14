@@ -259,6 +259,9 @@ final class RootViewController: UIViewController {
         case .setCameraControls:
             guard let controls = CameraControls(data: payload) else { return }
             camera.apply(controls)
+        case .setCameraFormat:
+            guard let format = CameraFormat(data: payload) else { return }
+            camera.apply(format)
         case .setCamera:
             guard payload.count == 1, let value = payload.first, value <= 1 else { return }
             let on = value == 1

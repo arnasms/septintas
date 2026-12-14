@@ -18,6 +18,7 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     private var destination: ((VideoPacket) -> Bool)?
     private var requested = false
     private var controls = CameraControls.neutral
+    private var wantedFormat = CameraFormat.standard
     private var generation = 0
     private var state: State = .stopped
     private var lastPacket = Date.distantPast
@@ -75,6 +76,40 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         }
     }
 
+    /// A new size or speed restarts capture; it is also kept for the next start.
+    func apply(_ new: CameraFormat) {
+        queue.async { [self] in
+            guard new != wantedFormat else { return }
+            wantedFormat = new
+            if requested { restart() }
+        }
+    }
+
+    /// The lens format closest to what was asked, and the frame rate it will really run at: the
+    /// wanted size if the lens has it (else 720p), the wanted speed or the nearest slower one, and
+    /// full-sensor formats before binned ones, which crop less.
+    private func bestFormat(for device: AVCaptureDevice) -> (format: AVCaptureDevice.Format, fps: Int, width: Int, height: Int)? {
+        func size(_ format: AVCaptureDevice.Format) -> CMVideoDimensions {
+            CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+        }
+        func runs(_ format: AVCaptureDevice.Format, at fps: Int) -> Bool {
+            format.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= Double(fps) && $0.maxFrameRate >= Double(fps) }
+        }
+        let video = device.formats.filter {
+            CMFormatDescriptionGetMediaSubType($0.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        }
+        for height in CameraFormat.heights.filter({ $0 <= wantedFormat.height }).reversed() {
+            let sized = video.filter { Int(size($0).height) == height && Int(size($0).width) == height * 16 / 9 }
+            guard let fps = CameraFormat.bestFrameRate(wanted: wantedFormat.fps, supports: { rate in
+                sized.contains { runs($0, at: rate) }
+            }) else { continue }
+            let fits = sized.filter { runs($0, at: fps) }
+            guard let chosen = fits.first(where: { !$0.isVideoBinned }) ?? fits.first else { continue }
+            return (chosen, fps, Int(size(chosen).width), height)
+        }
+        return nil
+    }
+
     /// Each setting is limited to what this lens can do; an unsupported one is skipped, not an error.
     private func applyControls(to device: AVCaptureDevice) {
         guard (try? device.lockForConfiguration()) != nil else { return }
@@ -128,7 +163,8 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             publish(.failed("Selected camera is unavailable.")); return
         }
         session.beginConfiguration()
-        session.sessionPreset = .hd1920x1080
+        // The lens format is picked below, so the session must not pick one itself.
+        session.sessionPreset = .inputPriority
         let previous = input
         if let previous { session.removeInput(previous) }
         guard session.canAddInput(replacement) else {
@@ -149,16 +185,17 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             session.addOutput(output)
         }
         session.commitConfiguration()
-        if (try? device.lockForConfiguration()) != nil {
-            if device.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= 30 && $0.maxFrameRate >= 30 }) {
-                device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
-                device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
-            }
-            device.unlockForConfiguration()
+        guard let chosen = bestFormat(for: device), (try? device.lockForConfiguration()) != nil else {
+            publish(.failed("This camera can't do the selected video size.")); return
         }
+        device.activeFormat = chosen.format
+        device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(chosen.fps))
+        device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(chosen.fps))
+        device.unlockForConfiguration()
         applyControls(to: device)
         applyOrientation()
-        guard let encoder = H264Encoder(width: 1920, height: 1080, fps: 30, bitrate: 8_000_000, lowLatency: false) else {
+        guard let encoder = H264Encoder(width: chosen.width, height: chosen.height, fps: chosen.fps,
+                                     bitrate: CameraFormat(height: chosen.height, fps: chosen.fps).bitrate, lowLatency: false) else {
             publish(.failed("Could not start video encoder.")); return
         }
         self.encoder = encoder

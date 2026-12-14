@@ -15,6 +15,8 @@ build/checks/preferencescheck "$suite" migrate
 swiftc Shared/*.swift Mac/VirtualCamera.swift Tools/fakephone/main.swift -o build/checks/fakephone
 swiftc Shared/CameraControls.swift Tools/cameracontrolscheck/main.swift -o build/checks/cameracontrolscheck
 build/checks/cameracontrolscheck
+swiftc Shared/CameraFormat.swift Tools/cameraformatcheck/main.swift -o build/checks/cameraformatcheck
+build/checks/cameraformatcheck
 swiftc Mac/CameraViewers.swift Tools/viewerscheck/main.swift -o build/checks/viewerscheck
 build/checks/viewerscheck
 # UIKit rendering and Metal GPU checks require a simulator/device or GPU and run separately.
