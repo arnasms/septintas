@@ -26,6 +26,8 @@ enum MessageType: UInt8 {
     case setCameraPosition = 8
     /// Mac -> phone: four bytes, see CameraControls.
     case setCameraControls = 9
+    /// Mac -> phone: two bytes, see CameraFormat.
+    case setCameraFormat = 10
 }
 
 /// What the phone's screen is doing. The webcam runs independently of this.

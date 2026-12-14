@@ -34,6 +34,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         connection?.send(.setCameraControls, cameraControls.encoded())
     }
 
+    private var cameraFormat: CameraFormat {
+        get { UserDefaults.standard.data(forKey: "cameraFormat").flatMap(CameraFormat.init(data:)) ?? .standard }
+        set {
+            UserDefaults.standard.set(newValue.encoded(), forKey: "cameraFormat")
+            sendCameraFormat()
+        }
+    }
+    private func sendCameraFormat() {
+        connection?.send(.setCameraFormat, cameraFormat.encoded())
+    }
+
     private var cameraOn = false
     /// You turned the webcam off while an app still has it open, so don't turn it straight back on.
     private var cameraHeldOff = false
@@ -145,6 +156,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         newConnection.start()
         sendCameraPosition()
         sendCameraControls()
+        sendCameraFormat()
         sendSleepPrevention()
         activate(selectedMode)
         if ProcessInfo.processInfo.environment["I7_TEST_CAMERA"] != nil {
@@ -171,7 +183,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let current = mode
             modeLock.unlock()
             current?.receive(payload)
-        case .hello, .setMode, .setCamera, .cameraKeyframeRequest, .setSleepPrevention, .setCameraPosition, .setCameraControls:
+        case .hello, .setMode, .setCamera, .cameraKeyframeRequest, .setSleepPrevention, .setCameraPosition, .setCameraControls, .setCameraFormat:
             break
         }
     }
@@ -360,6 +372,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             lens.submenu = choices
             menu.addItem(lens)
+            let video = NSMenuItem(title: "Webcam Video", action: nil, keyEquivalent: "")
+            video.submenu = videoMenu()
+            menu.addItem(video)
             let adjust = NSMenuItem(title: "Webcam Adjustments", action: nil, keyEquivalent: "")
             adjust.submenu = adjustmentsMenu()
             menu.addItem(adjust)
@@ -503,6 +518,37 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reset.isEnabled = !current.isNeutral
         menu.addItem(reset)
         return menu
+    }
+
+    /// Picking a size or speed restarts the phone's camera for a moment, unlike the live adjustments.
+    private func videoMenu() -> NSMenu {
+        let current = cameraFormat
+        let menu = NSMenu()
+        func group(_ title: String, _ choices: [(String, Bool, CameraFormat)]) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            let sub = NSMenu()
+            for (name, selected, format) in choices {
+                let choice = NSMenuItem(title: name, action: #selector(pickFormat(_:)), keyEquivalent: "")
+                choice.target = self
+                choice.representedObject = [format.height, format.fps]
+                choice.state = selected ? .on : .off
+                sub.addItem(choice)
+            }
+            item.submenu = sub
+            menu.addItem(item)
+        }
+        group("Resolution", CameraFormat.heights.map { height in
+            ("\(height)p", current.height == height, CameraFormat(height: height, fps: current.fps))
+        })
+        group("Frame Rate", CameraFormat.frameRates.map { fps in
+            ("\(fps) fps", current.fps == fps, CameraFormat(height: current.height, fps: fps))
+        })
+        return menu
+    }
+
+    @objc private func pickFormat(_ sender: NSMenuItem) {
+        guard let values = sender.representedObject as? [Int], values.count == 2 else { return }
+        cameraFormat = CameraFormat(height: values[0], fps: values[1])
     }
 
     @objc private func pickControl(_ sender: NSMenuItem) {
