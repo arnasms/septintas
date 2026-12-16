@@ -167,9 +167,14 @@ final class LimitsSource {
         var usageArguments = ["usage", "--provider", provider.rawValue, "--format", "json"]
         if let account = source.account { usageArguments += ["--account", account] }
         guard let usageData = run(usageArguments),
-              let usage = Self.firstObject(usageData)?["usage"] as? [String: Any] else { return nil }
+              let first = Self.firstObject(usageData),
+              let usage = first["usage"] as? [String: Any] else { return nil }
+        let labels = first["rateWindowLabels"] as? [String: String]
         // Take whichever limits the plan has rather than insisting on a 5-hour and a weekly one.
-        let windows = ["primary", "secondary"].compactMap { usage[$0] as? [String: Any] }.map(Self.window)
+        let windows = ["primary", "secondary"].compactMap { key -> LimitWindow? in
+            guard let raw = usage[key] as? [String: Any] else { return nil }
+            return Self.window(raw, provider: provider, label: labels?[key])
+        }
         guard !windows.isEmpty else { return nil }
 
         var today = 0.0
@@ -198,9 +203,23 @@ final class LimitsSource {
         return value
     }
 
-    private static func window(_ raw: [String: Any]) -> LimitWindow {
+    private static func window(_ raw: [String: Any], provider: ProviderLimits.Provider, label: String?) -> LimitWindow {
         let minutes = (raw["windowMinutes"] as? Int) ?? (raw["windowMinutes"] as? Double).map { Int($0) }
-        return LimitWindow(title: title(minutes: minutes), percent: percent(raw), resets: date(raw["resetsAt"]), minutes: minutes)
+        let rowTitle = windowTitle(provider: provider, label: label, minutes: minutes)
+        return LimitWindow(title: rowTitle, percent: percent(raw), resets: date(raw["resetsAt"]), minutes: minutes)
+    }
+
+    static func windowTitle(provider: ProviderLimits.Provider, label: String?, minutes: Int?) -> String {
+        if provider == .antigravity, let label {
+            let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                var short = trimmed
+                if short.hasSuffix(" Models") { short = String(short.dropLast(" Models".count)) }
+                short = short.replacingOccurrences(of: " and ", with: "/")
+                return short
+            }
+        }
+        return title(minutes: minutes)
     }
 
     static func title(minutes: Int?) -> String {

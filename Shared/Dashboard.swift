@@ -27,7 +27,7 @@ struct LimitWindow: Codable {
 }
 
 struct ProviderLimits: Codable {
-    enum Provider: String, Codable { case claude, codex }
+    enum Provider: String, Codable { case claude, codex, antigravity }
     var provider: Provider
     var sessionPercent: Int
     var sessionResets: Date?
