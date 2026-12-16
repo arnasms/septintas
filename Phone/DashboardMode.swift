@@ -101,6 +101,7 @@ private let trackColor = UIColor(red: 0.227, green: 0.227, blue: 0.235, alpha: 1
 private let ruleColor = UIColor(red: 0.22, green: 0.22, blue: 0.227, alpha: 1)
 private let claudeColor = UIColor(red: 0.851, green: 0.467, blue: 0.341, alpha: 1)
 private let codexColor = UIColor(red: 0.898, green: 0.898, blue: 0.918, alpha: 1)
+private let antigravityColor = UIColor(red: 0.278, green: 0.616, blue: 0.941, alpha: 1)
 private let appLocale = Locale(identifier: "en_US")
 
 /// Split atmosphere at 20% over #0C0C0C, matching the selected preview.
@@ -457,6 +458,7 @@ private final class CalendarMusicWidget: UIView, DashboardWidget {
 
 private final class ProviderSection: UIView {
     private let logo = CAShapeLayer()
+    private let logoImage = UIImageView()
     private let name = UILabel()
     /// How old the numbers are and when the Mac tries again, shown only when they aren't current.
     private let warning = label(size: 12, color: secondaryText)
@@ -473,6 +475,7 @@ private final class ProviderSection: UIView {
         week = LimitRow(title: "Week", color: claudeColor)
         super.init(frame: .zero)
         layer.addSublayer(logo)
+        logoImage.contentMode = .scaleAspectFit
         name.font = .systemFont(ofSize: 24, weight: .semibold)
         name.textColor = .white
         name.lineBreakMode = .byTruncatingTail
@@ -480,7 +483,7 @@ private final class ProviderSection: UIView {
         warning.textAlignment = .right
         warning.numberOfLines = 2
         warning.text = ""
-        for view in [name, warning, session, week, cost] { addSubview(view) }
+        for view in [logoImage, name, warning, session, week, cost] { addSubview(view) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -490,12 +493,37 @@ private final class ProviderSection: UIView {
         guard provider != shownProvider || account != shownAccount else { return }
         shownProvider = provider
         shownAccount = account
-        let color = provider == .claude ? claudeColor : codexColor
-        logo.path = ProviderLogos.path(for: provider, size: 26)
-        logo.fillColor = (provider == .claude ? claudeColor : UIColor.white).cgColor
+        let color: UIColor
+        let logoColor: UIColor
+        let providerTitle: String
+        switch provider {
+        case .claude:
+            color = claudeColor
+            logoColor = claudeColor
+            providerTitle = "Claude"
+        case .codex:
+            color = codexColor
+            logoColor = .white
+            providerTitle = "Codex"
+        case .antigravity:
+            color = antigravityColor
+            logoColor = antigravityColor
+            providerTitle = "Antigravity"
+        }
+        if let image = ProviderLogos.image(for: provider) {
+            logoImage.image = image
+            logoImage.isHidden = false
+            logo.isHidden = true
+        } else {
+            logoImage.image = nil
+            logoImage.isHidden = true
+            logo.isHidden = false
+            logo.path = ProviderLogos.path(for: provider, size: 26)
+            logo.fillColor = logoColor.cgColor
+        }
         session.setColor(color)
         week.setColor(color)
-        let text = NSMutableAttributedString(string: provider == .claude ? "Claude" : "Codex")
+        let text = NSMutableAttributedString(string: providerTitle)
         if let account, !account.isEmpty {
             text.append(NSAttributedString(string: " " + account, attributes: [
                 .foregroundColor: secondaryText,
@@ -535,15 +563,20 @@ private final class ProviderSection: UIView {
                 LimitWindow(title: "Week", percent: limits.weekPercent, resets: limits.weekResets, minutes: 10080),
             ]
         }
-        // Every card keeps a 5-hour row and a longer one so the cards line up. A plan with a single limit
-        // (free Codex has only a monthly one) shows the slot it lacks as "Not applicable".
+        // Every card keeps two rows so the cards line up. A plan with a single limit (free Codex has
+        // only a monthly one) shows the slot it lacks as "Not applicable".
+        let defaults: (String, String) = limits.provider == .antigravity ? ("Gemini", "Claude/GPT") : ("5 hours", "Week")
         var rows: [(title: String, window: LimitWindow?, applies: Bool)]
         if windows.count == 1, let only = windows[0] {
-            rows = (only.minutes ?? 0) < 1440
-                ? [(only.title, only, true), ("Week", nil, false)]
-                : [("5 hours", nil, false), (only.title, only, true)]
+            if limits.provider == .antigravity {
+                rows = [(only.title, only, true), (defaults.1, nil, false)]
+            } else {
+                rows = (only.minutes ?? 0) < 1440
+                    ? [(only.title, only, true), (defaults.1, nil, false)]
+                    : [(defaults.0, nil, false), (only.title, only, true)]
+            }
         } else {
-            rows = [("5 hours", nil, true), ("Week", nil, true)]
+            rows = [(defaults.0, nil, true), (defaults.1, nil, true)]
             for (index, window) in windows.prefix(2).enumerated() { rows[index] = (window?.title ?? rows[index].title, window, true) }
         }
         for (row, info) in zip([session, week], rows) {
@@ -608,7 +641,9 @@ private final class ProviderSection: UIView {
         let used = headerHeight + rowHeight * CGFloat(rows.count) + (showsCost ? CostLine.height : 0)
         let space = max(0, bounds.height - used) / CGFloat(items + 1)
         var y = space
-        logo.frame = CGRect(x: 0, y: y + 1, width: 26, height: 26)
+        let logoFrame = CGRect(x: 0, y: y + 1, width: 26, height: 26)
+        logo.frame = logoFrame
+        logoImage.frame = logoFrame
         // The name can carry an account ("Claude main"), so it gets the width the warning doesn't need.
         let warningWidth: CGFloat = warning.text?.isEmpty == false
             ? min(150, ceil(warning.sizeThatFits(CGSize(width: 200, height: headerHeight)).width)) : 0
@@ -724,8 +759,9 @@ private final class LimitRow: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        title.frame = CGRect(x: 0, y: 0, width: 80, height: 19)
-        value.frame = CGRect(x: 80, y: 0, width: bounds.width - 80, height: 19)
+        let titleWidth = min(bounds.width * 0.5, max(80, ceil(title.sizeThatFits(CGSize(width: bounds.width, height: 19)).width)))
+        title.frame = CGRect(x: 0, y: 0, width: titleWidth, height: 19)
+        value.frame = CGRect(x: titleWidth, y: 0, width: bounds.width - titleWidth, height: 19)
         track.frame = CGRect(x: 0, y: 24, width: bounds.width, height: 10)
         // A zero-width rounded fill still draws a sliver, so an empty bar hides it.
         fill.isHidden = percent == 0

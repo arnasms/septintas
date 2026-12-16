@@ -95,6 +95,15 @@ render(DashboardUpdate(limits: [
     limits(.claude, slot: 0, session: 8, week: 22, cost: (29.89, 1769.31)),
     freeCodex,
 ]), to: output + "-accounts-free-codex.png")
+var antigravity = limits(.antigravity, slot: 1, session: 18, week: 100, cost: (0.17, 9.39))
+antigravity.windows = [
+    LimitWindow(title: "Gemini", percent: 18, resets: later, minutes: 10080),
+    LimitWindow(title: "Claude/GPT", percent: 100, resets: soon, minutes: 300),
+]
+render(DashboardUpdate(limits: [
+    limits(.claude, slot: 0, session: 8, week: 22, cost: (29.89, 1769.31)),
+    antigravity,
+]), to: output + "-accounts-antigravity.png")
 mode.stop()
 
 // Exercise the same settle callback UIKit calls after a phone swipe, without synthesizing touch.

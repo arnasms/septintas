@@ -8,7 +8,13 @@ struct DashboardAccount: Hashable {
 
     var id: String { provider.rawValue + "|" + (account ?? "") }
 
-    var providerName: String { provider == .claude ? "Claude" : "Codex" }
+    var providerName: String {
+        switch provider {
+        case .claude: return "Claude"
+        case .codex: return "Codex"
+        case .antigravity: return "Antigravity"
+        }
+    }
 
     /// Menu title: the CodexBar label when there is one, otherwise the provider.
     var menuTitle: String { account ?? providerName }
@@ -47,14 +53,18 @@ enum DashboardAccounts {
         return UserDefaults(suiteName: domain) ?? .standard
     }()
 
-    /// Every enabled Claude or Codex source in CodexBar's config, Claude first. A provider with
+    /// Every enabled Claude, Codex or Antigravity source in CodexBar's config. A provider with
     /// saved accounts lists each account; one without lists its normal login.
     static func available() -> [DashboardAccount] {
-        let providers = readConfigProviders()
+        available(from: readConfigProviders())
+    }
+
+    static func available(from providers: [[String: Any]]) -> [DashboardAccount] {
         var result: [DashboardAccount] = []
-        for provider in [ProviderLimits.Provider.claude, .codex] {
+        for provider in [ProviderLimits.Provider.claude, .codex, .antigravity] {
             let entry = providers.first { $0["id"] as? String == provider.rawValue }
             if let entry, entry["enabled"] as? Bool == false { continue }
+            if entry == nil, provider == .antigravity { continue }
             let labels = ((entry?["tokenAccounts"] as? [String: Any])?["accounts"] as? [[String: Any]] ?? [])
                 .compactMap { ($0["label"] as? String)?.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }

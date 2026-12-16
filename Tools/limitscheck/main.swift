@@ -40,4 +40,40 @@ try FileManager.default.removeItem(at: tool)
 refresh(.sourceMissing, count: 0) // Removal must discard the previous successful snapshot.
 writeTool("exit 1")
 refresh(.unavailable, count: 2) // Reinstall with no providers cannot resurrect old limits.
-print("Limits source passed: missing, failure, available, removal clears cache, reinstall")
+
+// Antigravity appears in DashboardAccounts only when present and enabled, and maps CodexBar's pool labels.
+let enabledConfig: [[String: Any]] = [
+    ["id": "claude", "enabled": true],
+    ["id": "codex", "enabled": false],
+    ["id": "antigravity", "enabled": true],
+]
+precondition(DashboardAccounts.available(from: enabledConfig) == [
+    DashboardAccount(provider: .claude, account: nil),
+    DashboardAccount(provider: .antigravity, account: nil),
+])
+precondition(DashboardAccounts.available(from: [["id": "claude", "enabled": true]]) == [
+    DashboardAccount(provider: .claude, account: nil),
+    DashboardAccount(provider: .codex, account: nil),
+])
+precondition(DashboardAccounts.available(from: [
+    ["id": "claude", "enabled": true],
+    ["id": "codex", "enabled": false],
+    ["id": "antigravity", "enabled": false],
+]) == [
+    DashboardAccount(provider: .claude, account: nil),
+])
+let agySource = LimitsSource(tool: tool.path, accounts: { [DashboardAccount(provider: .antigravity, account: nil)] }, defaults: storage)
+writeTool("echo '{\"provider\":\"antigravity\",\"rateWindowLabels\":{\"primary\":\"Gemini Models\",\"secondary\":\"Claude and GPT\"},\"usage\":{\"primary\":{\"usedPercent\":18,\"windowMinutes\":10080},\"secondary\":{\"usedPercent\":100,\"windowMinutes\":300}},\"daily\":[]}'")
+let agyDone = DispatchSemaphore(value: 0)
+agySource.onUpdate = { values, state in
+    precondition(state == .available && values.count == 1)
+    let windows = values[0].windows ?? []
+    precondition(windows.count == 2)
+    precondition(windows[0].title == "Gemini" && windows[0].percent == 18)
+    precondition(windows[1].title == "Claude/GPT" && windows[1].percent == 100)
+    agyDone.signal()
+}
+agySource.start()
+precondition(agyDone.wait(timeout: .now() + 5) == .success)
+agySource.stop()
+print("Limits source passed: missing, failure, available, removal clears cache, reinstall, antigravity")
