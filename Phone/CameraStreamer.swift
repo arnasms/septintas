@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import UIKit
 
 /// Capture and encoder mutations are serialized, including camera replacement.
@@ -23,6 +24,8 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     private var state: State = .stopped
     private var lastPacket = Date.distantPast
     private var watchdog: DispatchSourceTimer?
+    /// Shrinks each frame when the wanted size is below what the lens captures; nil otherwise.
+    private var scaler: FrameScaler?
 
     override init() {
         super.init()
@@ -86,7 +89,7 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     }
 
     /// The lens format closest to what was asked, and the frame rate it will really run at: the
-    /// wanted size if the lens has it (else 720p), the wanted speed or the nearest slower one, and
+    /// capture size for the wanted one (else 720p), the wanted speed or the nearest slower one, and
     /// full-sensor formats before binned ones, which crop less.
     private func bestFormat(for device: AVCaptureDevice) -> (format: AVCaptureDevice.Format, fps: Int, width: Int, height: Int)? {
         func size(_ format: AVCaptureDevice.Format) -> CMVideoDimensions {
@@ -98,7 +101,7 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         let video = device.formats.filter {
             CMFormatDescriptionGetMediaSubType($0.formatDescription) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         }
-        for height in CameraFormat.heights.filter({ $0 <= wantedFormat.height }).reversed() {
+        for height in CameraFormat.lensHeights.filter({ $0 <= wantedFormat.captureHeight }).reversed() {
             let sized = video.filter { Int(size($0).height) == height && Int(size($0).width) == height * 16 / 9 }
             guard let fps = CameraFormat.bestFrameRate(wanted: wantedFormat.fps, supports: { rate in
                 sized.contains { runs($0, at: rate) }
@@ -149,6 +152,7 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         watchdog?.cancel()
         watchdog = nil
         encoder = nil
+        scaler = nil
         if session.isRunning { session.stopRunning() }
     }
 
@@ -194,9 +198,19 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
         device.unlockForConfiguration()
         applyControls(to: device)
         applyOrientation()
-        guard let encoder = H264Encoder(width: chosen.width, height: chosen.height, fps: chosen.fps,
-                                     bitrate: CameraFormat(height: chosen.height, fps: chosen.fps).bitrate, lowLatency: false) else {
+        // Sizes below what the lens captures are shrunk here, before encoding.
+        let sent = CameraFormat(height: min(wantedFormat.height, chosen.height), fps: chosen.fps,
+                                bitrateKbps: wantedFormat.bitrateKbps)
+        guard let encoder = H264Encoder(width: sent.width, height: sent.height, fps: sent.fps,
+                                     bitrate: sent.bitrate, lowLatency: false,
+                                     capped: sent.bitrateKbps > 0) else {
             publish(.failed("Could not start video encoder.")); return
+        }
+        if sent.height < chosen.height {
+            guard let shrink = FrameScaler(width: sent.width, height: sent.height) else {
+                publish(.failed("Could not start video scaling.")); return
+            }
+            scaler = shrink
         }
         self.encoder = encoder
         let current = generation
@@ -245,6 +259,42 @@ final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        encoder?.encode(pixelBuffer, ptsNanos: Int64(pts.seconds * 1_000_000_000))
+        let frame = scaler.map { $0.scale(pixelBuffer) } ?? pixelBuffer
+        guard let frame else { return }
+        encoder?.encode(frame, ptsNanos: Int64(pts.seconds * 1_000_000_000))
+    }
+}
+
+/// Shrinks camera frames on the GPU, for webcam sizes below the lens's smallest (720p).
+private final class FrameScaler {
+    private let width: Int
+    private let height: Int
+    private let context = CIContext(options: [.cacheIntermediates: false])
+    private var pool: CVPixelBufferPool?
+    private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    init?(width: Int, height: Int) {
+        self.width = width
+        self.height = height
+        let attributes: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey: width,
+            kCVPixelBufferHeightKey: height,
+            kCVPixelBufferIOSurfacePropertiesKey: [String: Any](),
+        ]
+        guard CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &pool) == kCVReturnSuccess,
+              pool != nil else { return nil }
+    }
+
+    func scale(_ source: CVPixelBuffer) -> CVPixelBuffer? {
+        guard let pool else { return nil }
+        var out: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &out) == kCVReturnSuccess, let out else { return nil }
+        let image = CIImage(cvPixelBuffer: source)
+        let sx = CGFloat(width) / image.extent.width
+        let sy = CGFloat(height) / image.extent.height
+        context.render(image.transformed(by: CGAffineTransform(scaleX: sx, y: sy)), to: out,
+                       bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: colorSpace)
+        return out
     }
 }
