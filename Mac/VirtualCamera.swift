@@ -192,10 +192,17 @@ final class CameraDecoder {
         guard let newFormat = packet.makeFormatDescription() else { return }
         // IOSurface-backed BGRA: the format the OBS camera advertises, and the only kind of buffer
         // that can cross into its separate process without copying.
-        let attributes: [CFString: Any] = [
+        var attributes: [CFString: Any] = [
             kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
             kCVPixelBufferIOSurfacePropertiesKey: [String: Any](),
         ]
+        // Low-resolution webcam picks arrive tiny; video apps get them stretched to 720p, so the
+        // picture looks low-res without handing apps a frame size they may not expect.
+        let size = CMVideoFormatDescriptionGetDimensions(newFormat)
+        if size.height < 720 {
+            attributes[kCVPixelBufferWidthKey] = 1280
+            attributes[kCVPixelBufferHeightKey] = 720
+        }
         var created: VTDecompressionSession?
         if VTDecompressionSessionCreate(
             allocator: kCFAllocatorDefault, formatDescription: newFormat, decoderSpecification: nil,

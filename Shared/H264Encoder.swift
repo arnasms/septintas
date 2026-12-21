@@ -11,7 +11,8 @@ final class H264Encoder {
     private let lock = NSLock()
     private var wantsKeyframe = true
 
-    init?(width: Int, height: Int, fps: Int, bitrate: Int, lowLatency: Bool) {
+    /// `capped` makes the bitrate a hard ceiling rather than an average the encoder may overshoot.
+    init?(width: Int, height: Int, fps: Int, bitrate: Int, lowLatency: Bool, capped: Bool = false) {
         var created: VTCompressionSession?
         var status: OSStatus = -1
         if lowLatency {
@@ -37,6 +38,11 @@ final class H264Encoder {
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_ProfileLevel, value: kVTProfileLevel_H264_Main_AutoLevel)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber)
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: fps as CFNumber)
+        if capped {
+            // Bytes per one-second window, with a little room for keyframes.
+            let limits = [bitrate / 8 * 5 / 4, 1] as CFArray
+            VTSessionSetProperty(created, key: kVTCompressionPropertyKey_DataRateLimits, value: limits)
+        }
         VTSessionSetProperty(created, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: 4 as CFNumber)
         VTCompressionSessionPrepareToEncodeFrames(created)
     }

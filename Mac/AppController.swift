@@ -520,35 +520,43 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return menu
     }
 
-    /// Picking a size or speed restarts the phone's camera for a moment, unlike the live adjustments.
+    /// Picking a size, speed or bitrate restarts the phone's camera for a moment, unlike the live adjustments.
     private func videoMenu() -> NSMenu {
         let current = cameraFormat
         let menu = NSMenu()
-        func group(_ title: String, _ choices: [(String, Bool, CameraFormat)]) {
+        func group(_ title: String, _ choices: [(String, CameraFormat)]) {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             let sub = NSMenu()
-            for (name, selected, format) in choices {
+            for (name, format) in choices {
                 let choice = NSMenuItem(title: name, action: #selector(pickFormat(_:)), keyEquivalent: "")
                 choice.target = self
-                choice.representedObject = [format.height, format.fps]
-                choice.state = selected ? .on : .off
+                choice.representedObject = format.encoded()
+                choice.state = format == current ? .on : .off
                 sub.addItem(choice)
             }
             item.submenu = sub
             menu.addItem(item)
         }
-        group("Resolution", CameraFormat.heights.map { height in
-            ("\(height)p", current.height == height, CameraFormat(height: height, fps: current.fps))
+        func with(_ change: (inout CameraFormat) -> Void) -> CameraFormat {
+            var next = current
+            change(&next)
+            return next
+        }
+        group("Resolution", CameraFormat.heights.reversed().map { height in
+            ("\(height)p", with { $0.height = height })
         })
-        group("Frame Rate", CameraFormat.frameRates.map { fps in
-            ("\(fps) fps", current.fps == fps, CameraFormat(height: current.height, fps: fps))
+        group("Frame Rate", CameraFormat.frameRates.reversed().map { fps in
+            ("\(fps) fps", with { $0.fps = fps })
+        })
+        group("Bitrate", [("Auto", with { $0.bitrateKbps = 0 })] + CameraFormat.bitrates.map { kbps in
+            (CameraFormat.bitrateTitle(kbps), with { $0.bitrateKbps = kbps })
         })
         return menu
     }
 
     @objc private func pickFormat(_ sender: NSMenuItem) {
-        guard let values = sender.representedObject as? [Int], values.count == 2 else { return }
-        cameraFormat = CameraFormat(height: values[0], fps: values[1])
+        guard let data = sender.representedObject as? Data, let format = CameraFormat(data: data) else { return }
+        cameraFormat = format
     }
 
     @objc private func pickControl(_ sender: NSMenuItem) {
